@@ -1,0 +1,2 @@
+# This file ensures the outputs directory is included in git
+# Actual analysis files (*.json) are ignored by .gitignore

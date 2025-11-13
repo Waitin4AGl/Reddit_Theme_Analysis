@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reddit Comment Analyzer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif; background: #f6f7f9; color: #1f2937; padding: 24px; }
+
+    .container { max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.06); }
+
+    .header { background: #000; color: #fff; padding: 32px 32px; }
+    .header h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+    .header p { opacity: .85; margin-top: 8px; }
+
+    .body { padding: 28px; }
+
+    .form { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; }
+    .form label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+    .field { display: flex; flex-direction: column; }
+    input[type="text"], select { border: 2px solid #e5e7eb; border-radius: 10px; padding: 10px 12px; font-size: 15px; transition: border-color .2s; }
+    input[type="text"]:focus, select:focus { outline: none; border-color: #000; }
+    .btn { align-self: end; padding: 12px 18px; background: #000; color: #fff; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+
+    .status { display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid #e5e7eb; position: fixed; right: 20px; top: 20px; font-size: 13px; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: #9ca3af; }
+    .dot.ready { background: #000; }
+
+    .loading { display: none; text-align: center; padding: 28px 0; color: #6b7280; }
+
+    .results { display: none; margin-top: 22px; }
+    .results-header { border-left: 4px solid #000; background: #f9fafb; padding: 14px 16px; border-radius: 8px; margin-bottom: 16px; }
+    .results-header h3 { font-size: 18px; margin-bottom: 4px; }
+    .results-header .meta { font-size: 13px; color: #6b7280; }
+
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 18px; margin: 14px 0; }
+    .card h2 { font-size: 20px; margin-bottom: 8px; }
+    .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: #1e3a8a; border: 1px solid #c7d2fe; }
+
+    /* Themes list improvements */
+    .theme-list { list-style: none; padding-left: 0; margin: 0; }
+    .theme-item { border-top: 1px solid #e5e7eb; padding: 12px 4px; }
+    .theme-item:first-child { border-top: none; }
+    .theme-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .theme-left { display: flex; align-items: center; gap: 10px; }
+    .theme-index { width: 28px; text-align: right; color: #6b7280; font-weight: 700; }
+    .theme-title { font-weight: 700; }
+    .theme-phrases { margin: 8px 0 0 38px; }
+    .theme-phrases li { margin: 6px 0; color: #374151; }
+    .theme-phrases em { color: #111827; }
+
+    /* Topics spacing improvements */
+    .topic-list { list-style: none; padding-left: 0; margin: 0; }
+    .topic-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 4px; border-top: 1px solid #e5e7eb; }
+    .topic-item:first-child { border-top: none; }
+    .topic-main { display: flex; align-items: flex-start; gap: 10px; flex: 1; }
+    .topic-index { width: 28px; text-align: right; color: #6b7280; font-weight: 700; }
+    .topic-title { font-weight: 700; }
+    .topic-quote { margin-left: 6px; opacity: .85; }
+
+    .content { border: 1px solid #e5e7eb; border-radius: 12px; padding: 22px; line-height: 1.75; font-size: 16px; color: #111827; }
+
+    /* Minimal markdown styles */
+    .content h1, .content h2, .content h3, .content h4 { font-weight: 800; line-height: 1.35; margin: 26px 0 12px; letter-spacing: -0.01em; }
+    .content h1 { font-size: 24px; border-bottom: 2px solid #000; padding-bottom: 8px; }
+    .content h2 { font-size: 21px; border-bottom: 1px solid #000; padding-bottom: 6px; }
+    .content h3 { font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+    .content h4 { font-size: 16px; color: #374151; }
+    .content p { margin: 12px 0; }
+    .content ul { margin: 10px 0 10px 22px; }
+    .content ul li { margin: 8px 0; }
+    .content blockquote { border-left: 4px solid #000; padding: 8px 14px; background: #f3f4f6; color: #374151; border-radius: 0 8px 8px 0; margin: 14px 0; }
+    .content code { background: #1f2937; color: #fff; border-radius: 6px; padding: 2px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .9em; }
+    .content pre { background: #000; color: #fff; border-radius: 10px; padding: 14px 16px; overflow: auto; margin: 14px 0; }
+    .content pre code { background: transparent; padding: 0; }
+    .content hr { border: none; height: 2px; background: linear-gradient(90deg, transparent, #000, transparent); opacity: .3; margin: 20px 0; }
+    .content a { color: #000; text-decoration: underline; }
+
+    @media (max-width: 760px) {
+      .form { grid-template-columns: 1fr; }
+      .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Checking API…</span></div>
+
+  <div class="container">
+    <div class="header">
+      <h1>Reddit Comment Analyzer</h1>
+      <p>Enter a topic and get a structured summary.</p>
+    </div>
+    <div class="body">
+      <form class="form" id="form">
+        <div class="field">
+          <label for="topic">Topic</label>
+          <input id="topic" type="text" placeholder="e.g. Apple Music vs Spotify" required>
+        </div>
+        <div class="field">
+          <label for="maxPosts">Posts</label>
+          <select id="maxPosts">
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+            <option value="20">20</option>
+            <option value="25">25</option>
+          </select>
+        </div>
+        <button class="btn" id="submit" type="submit">Analyze</button>
+      </form>
+
+      <div class="loading" id="loading">Analyzing comments…</div>
+
+      <div class="results" id="results">
+        <div class="results-header">
+          <h3 id="title">Results</h3>
+          <div class="meta" id="meta"></div>
+        </div>
+        <div class="card">
+          <h2>Summary</h2>
+          <div class="content" id="content"></div>
+        </div>
+        <div class="card">
+          <h2>Popular Themes</h2>
+          <div id="themes"></div>
+        </div>
+        <div class="card">
+          <h2>Popular Topics</h2>
+          <div id="topics"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = '';
+
+    function escapeHTML(s) {
+      return s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function parseInline(md) {
+      const s = escapeHTML(md);
+      return s
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/__(.*?)__/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/_(.*?)_/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    }
+
+    // Minimal markdown renderer tuned to our prompt
+    function renderMarkdown(text) {
+      if (!text) return '';
+      const lines = text.split('\n');
+      let html = '';
+      let inUL = false;
+      let ulItems = [];
+      let inCode = false;
+
+      const openUL = () => { if (!inUL) { inUL = true; ulItems = []; } };
+      const closeUL = () => { if (inUL) { html += '<ul>' + ulItems.join('') + '</ul>'; inUL = false; ulItems = []; } };
+
+      for (const raw of lines) {
+        const line = raw.trim();
+
+        // fenced code blocks
+        if (/^```/.test(line)) {
+          if (!inCode) { closeUL(); html += '<pre><code>'; inCode = true; } else { html += '</code></pre>'; inCode = false; }
+          continue;
+        }
+        if (inCode) { html += escapeHTML(raw) + '\n'; continue; }
+
+        if (line === '') { closeUL(); html += '<br>'; continue; }
+        if (line === '---' || line === '***' || line === '___') { closeUL(); html += '<hr>'; continue; }
+
+        const h = line.match(/^(#{1,4})\s+(.*)$/);
+        if (h) {
+          closeUL();
+          const lvl = h[1].length;
+          const tag = lvl === 1 ? 'h1' : lvl === 2 ? 'h2' : lvl === 3 ? 'h3' : 'h4';
+          html += `<${tag}>${parseInline(h[2])}</${tag}>`;
+          continue;
+        }
+
+        if (/^>\s+/.test(line)) { closeUL(); html += `<blockquote><p>${parseInline(line.replace(/^>\s+/, ''))}</p></blockquote>`; continue; }
+
+        // Bullets only → UL. Numeric lines stay as paragraphs (we preserve numbering from model)
+        if (/^[-*•]\s+/.test(line)) {
+          openUL();
+          ulItems.push(`<li>${parseInline(line.replace(/^[-*•]\s+/, ''))}</li>`);
+          continue;
+        }
+
+        // Numeric lines rendered as text paragraphs
+        if (/^\d+[\.)]\s+/.test(line)) {
+          closeUL();
+          html += `<p>${parseInline(line)}</p>`;
+          continue;
+        }
+
+        closeUL();
+        html += `<p>${parseInline(line)}</p>`;
+      }
+      closeUL();
+      return html;
+    }
+
+    function stripIntro(text) {
+      if (!text) return '';
+      const lines = text.split('\n');
+      const intro = [/^here['’]?s (an )?analysis/i, /^summary\s*:?/i, /^overview\s*:?/i];
+      let i = 0;
+      while (i < lines.length) {
+        const l = lines[i].trim();
+        if (!l) { i++; continue; }
+        const isIntro = intro.some(r => r.test(l));
+        const startsContent = /^#{1,4}\s+/.test(l) || /^[-*•]\s+/.test(l) || /^\d+[\.)]\s+/.test(l);
+        if (isIntro && !startsContent) { i++; continue; }
+        break;
+      }
+      return lines.slice(i).join('\n');
+    }
+
+    // Try to parse structured JSON returned by the model
+    function extractJsonBlock(text) {
+      if (!text || typeof text !== 'string') return null;
+      // Remove common code fences if present
+      let cleaned = text.trim();
+      cleaned = cleaned.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '');
+      // Try direct parse first
+      try { return JSON.parse(cleaned); } catch {}
+      // Attempt to locate first and last curly braces block
+      const start = cleaned.indexOf('{');
+      const end = cleaned.lastIndexOf('}');
+      if (start !== -1 && end !== -1 && end > start) {
+        const candidate = cleaned.slice(start, end + 1);
+        try { return JSON.parse(candidate); } catch {}
+      }
+      return null;
+    }
+
+    function ensureArray(value) { return Array.isArray(value) ? value : []; }
+    function section(title, bodyHtml) { return `<h2>${parseInline(title)}</h2>` + bodyHtml; }
+
+    // Utilities for structured summary rendering
+    function renderList(items, ordered = false) {
+      const arr = ensureArray(items);
+      if (!arr.length) return '<p style="color:#6b7280">No items.</p>';
+      const li = arr.map(item => {
+        if (item == null) return '';
+        if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
+          return `<li>${parseInline(String(item))}</li>`;
+        }
+        if (Array.isArray(item)) {
+          return `<li>${renderList(item, false)}</li>`;
+        }
+        if (typeof item === 'object') {
+          const heading = item.heading || item.title || item.name;
+          const summary = item.summary || item.description || item.text;
+          const points = item.points || item.items || item.list || item.bullets;
+          const parts = [];
+          if (heading) parts.push(`<div style=\"font-weight:700\">${parseInline(String(heading))}</div>`);
+          if (summary) parts.push(`<div>${parseInline(String(summary))}</div>`);
+          if (points) parts.push(renderList(points, false));
+          if (parts.length) return `<li>${parts.join('')}</li>`;
+          const kv = Object.entries(item).map(([k,v]) => `<div><strong>${parseInline(String(k))}:</strong> ${typeof v === 'string' ? parseInline(v) : escapeHTML(JSON.stringify(v))}</div>`).join('');
+          return `<li>${kv}</li>`;
+        }
+        return `<li>${parseInline(String(item))}</li>`;
+      }).join('');
+      return ordered ? `<ol>${li}</ol>` : `<ul>${li}</ul>`;
+    }
+    function renderOrderedList(items) { return renderList(items, true); }
+
+    function renderStructuredSummary(summaryObj) {
+      if (!summaryObj || typeof summaryObj !== 'object') return '';
+      const sa = summaryObj.sentiment_analysis || {};
+      const ui = summaryObj.user_insights || {};
+      const cd = summaryObj.comment_demographics || {};
+      const opp = ensureArray(summaryObj.business_opportunities);
+      const actions = ensureArray(summaryObj.actionable_takeaways);
+
+      let html = '';
+      const overall = sa.overall_sentiment ? `<p><strong>Overall Sentiment:</strong> ${parseInline(String(sa.overall_sentiment))}</p>` : '';
+      const saSummary = sa.summary ? `<p>${parseInline(String(sa.summary))}</p>` : '';
+      html += section('1. Sentiment Analysis', overall + saSummary);
+
+      const pains = renderList(ui.pain_points);
+      const feats = renderOrderedList(ui.feature_requests);
+      const sols = renderList(ui.community_solutions);
+      html += section('2. User Insights',
+        `<h3>Pain Points</h3>${pains}` +
+        `<h3>Feature Requests</h3>${feats}` +
+        `<h3>Community Solutions</h3>${sols}`
+      );
+
+      const clusters = renderList(cd.majority_clusters);
+      html += section('3. Comment Demographics (Majority View)', clusters);
+
+      const oppHtml = opp.length ? renderList(opp) : '<p>No significant opportunities identified from current discussions.</p>';
+      html += section('4. Potential Business Opportunities', oppHtml);
+
+      html += section('5. Actionable Takeaways', renderList(actions));
+      return html;
+    }
+
+    function renderThemesBlock(themesData) {
+      const container = document.getElementById('themes');
+      container.innerHTML = '';
+
+      // If the API returned a JSON string, parse it first
+      const parsed = typeof themesData === 'string' ? extractJsonBlock(themesData) : themesData;
+      if (parsed && parsed.themes && Array.isArray(parsed.themes)) {
+        const themes = [...parsed.themes];
+        // Sort by volume if available
+        themes.sort((a,b) => (b.volume_estimate ?? 0) - (a.volume_estimate ?? 0));
+        const items = themes.map((t, idx) => {
+          const title = t.theme || `Theme ${idx + 1}`;
+          const phrases = ensureArray(t.representative_phrases);
+          const vol = t.volume_estimate != null ? `<span class=\"badge\">${t.volume_estimate} mentions</span>` : '';
+          const bullets = phrases.map(p => `<li><em>\"${parseInline(String(p))}\"</em></li>`).join('');
+          return `
+            <li class=\"theme-item\">
+              <div class=\"theme-header\">
+                <div class=\"theme-left\"><span class=\"theme-index\">#${idx + 1}</span> <span class=\"theme-title\">${parseInline(String(title))}</span></div>
+                ${vol}
+              </div>
+              <ul class=\"theme-phrases\">${bullets}</ul>
+            </li>
+          `;
+        }).join('');
+        container.innerHTML = `<ul class=\"theme-list\">${items}</ul>`;
+        return;
+      }
+
+      // Fallback: render as markdown/HTML if it's not parsable JSON
+      container.innerHTML = `<div class=\"content\">${renderMarkdown(String(themesData || ''))}</div>`;
+    }
+
+    function renderTopicsBlock(topicsData) {
+      const container = document.getElementById('topics');
+      container.innerHTML = '';
+
+      const parsed = typeof topicsData === 'string' ? extractJsonBlock(topicsData) : topicsData;
+      if (parsed && parsed.topics && Array.isArray(parsed.topics)) {
+        const items = parsed.topics.map((t, idx) => {
+          const topic = t.topic || `Topic ${idx + 1}`;
+          const quote = t.example_quote ? `<span class=\"topic-quote\">\u2013 \"${parseInline(String(t.example_quote))}\"</span>` : '';
+          const posts = t.posts != null ? `<span class=\"badge\">${t.posts} posts</span>` : '';
+          return `
+            <li class=\"topic-item\">
+              <div class=\"topic-main\">
+                <span class=\"topic-index\">#${idx + 1}</span>
+                <div>
+                  <span class=\"topic-title\">${parseInline(String(topic))}</span> ${quote}
+                </div>
+              </div>
+              ${posts}
+            </li>
+          `;
+        }).join('');
+        container.innerHTML = `<ul class=\"topic-list\">${items}</ul>`;
+        return;
+      }
+
+      container.innerHTML = `<div class=\"content\">${renderMarkdown(String(topicsData || ''))}</div>`;
+    }
+
+    async function checkHealth() {
+      const dot = document.getElementById('dot');
+      const text = document.getElementById('statusText');
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const h = await res.json();
+        if (h && h.status === 'ok') { dot.classList.add('ready'); text.textContent = 'API Ready'; }
+        else { dot.classList.remove('ready'); text.textContent = 'API Error'; }
+      } catch {
+        dot.classList.remove('ready');
+        text.textContent = 'API Unreachable';
+      }
+    }
+
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const topic = document.getElementById('topic').value.trim();
+      const maxPosts = parseInt(document.getElementById('maxPosts').value, 10);
+      if (!topic) return;
+
+      const submit = document.getElementById('submit');
+      const loading = document.getElementById('loading');
+      const results = document.getElementById('results');
+      const content = document.getElementById('content');
+      submit.disabled = true; loading.style.display = 'block'; results.style.display = 'none';
+
+      try {
+        const res = await fetch(`${API_BASE}/analyze`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic, max_posts: maxPosts })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        document.getElementById('title').textContent = `Analysis: ${data.topic}`;
+        document.getElementById('meta').textContent = '';
+
+        // Summary: prefer structured JSON rendering like index1.html; fallback to markdown
+        const parsedSummary = extractJsonBlock(data.summary);
+        if (parsedSummary) {
+          content.innerHTML = renderStructuredSummary(parsedSummary);
+        } else {
+          content.innerHTML = renderMarkdown(stripIntro(data.summary));
+        }
+
+        // Themes
+        renderThemesBlock(data.themes);
+        // Topics
+        renderTopicsBlock(data.topics);
+
+        results.style.display = 'block';
+      } catch (err) {
+        content.innerHTML = `<div style=\"background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:12px;border-radius:8px;\">Error: ${escapeHTML(String(err.message || err))}.</div>`;
+        document.getElementById('themes').innerHTML = '';
+        document.getElementById('topics').innerHTML = '';
+        results.style.display = 'block';
+      } finally {
+        loading.style.display = 'none';
+        submit.disabled = false;
+      }
+    });
+
+    checkHealth();
+    setInterval(checkHealth, 30000);
+  </script>
+</body>
+</html> 
